@@ -1,0 +1,81 @@
+# Ultralytics YOLO 🚀, AGPL-3.0 license
+# YOLOv8 object detection model with P3-P5 outputs. For Usage examples see https://docs.ultralytics.com/tasks/detect
+
+# Parameters
+nc: 80 # number of classes
+scales: # model compound scaling constants, i.e. 'model=yolov8n.yaml' will call yolov8.yaml with scale 'n'
+  # [depth, width, max_channels]
+  n: [0.33, 0.25, 1024] # YOLOv8n summary: 225 layers,  3157200 parameters,  3157184 gradients,   8.9 GFLOPs
+  s: [0.33, 0.50, 1024] # YOLOv8s summary: 225 layers, 11166560 parameters, 11166544 gradients,  28.8 GFLOPs
+  m: [0.67, 0.75, 768] # YOLOv8m summary: 295 layers, 25902640 parameters, 25902624 gradients,  79.3 GFLOPs
+  l: [1.00, 1.00, 512] # YOLOv8l summary: 365 layers, 43691520 parameters, 43691504 gradients, 165.7 GFLOPs
+  x: [1.00, 1.25, 512] # YOLOv8x summary: 365 layers, 68229648 parameters, 68229632 gradients, 258.5 GFLOPs
+
+# YOLOv8.0n backbone
+backbone:
+  # [from, repeats, module, args]
+  - [-1, 1, Conv, [64, 3, 2]] # 0-P1/2
+  - [-1, 1, Conv, [128, 3, 2]] # 1-P2/4
+  - [-1, 3, C2f, [128, True]]
+  - [-1, 1, Conv, [256, 3, 2]] # 3-P3/8
+  - [-1, 6, C2f, [256, True]]
+  - [-1, 1, Conv, [512, 3, 2]] # 5-P4/16
+  - [-1, 6, C2f, [512, True]]
+  - [-1, 1, Conv, [1024, 3, 2]] # 7-P5/32
+  - [-1, 3, C2f, [1024, True]]
+  - [-1, 1, SPPF, [1024, 5]] # 9
+
+# YOLOv8.0n head
+head:
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 6], 1, Concat, [1]] # cat backbone P4
+  - [-1, 3, C2f, [512]] # 12
+
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 4], 1, Concat, [1]] # cat backbone P3
+  - [-1, 3, C2f, [256]] # 15 (P3/8-small)
+
+  - [-1, 1, Conv, [256, 3, 2]]
+  - [[-1, 12], 1, Concat, [1]] # cat head P4
+  - [-1, 3, C2f, [512]] # 18 (P4/16-medium)
+
+  - [-1, 1, Conv, [512, 3, 2]]
+  - [[-1, 9], 1, Concat, [1]] # cat head P5
+  - [-1, 3, C2f, [1024]] # 21 (P5/32-large)
+
+  - [[15, 18, 21], 1, Detect, [nc]] # Detect(P3, P4, P5)
+
+
+
+# 1. nc
+# 含义： nc代表"number of classes"，即模型用于检测的对象类别总数。
+# 示例中的值： 80表示该模型配置用于检测80种不同的对象。由于默认使用COCO数据集，这里nc=80；
+
+# 2. scales
+# 含义： scales用于定义模型的不同尺寸和复杂度，它包含一系列缩放参数。
+# 子参数： n, s, m, l, x表示不同的模型尺寸，每个尺寸都有对应的depth（深度）、width（宽度）和max_channels（最大通道数）。
+# depth： 表示深度因子，用来控制一些特定模块的数量的，模块数量多网络深度就深；
+# width： 表示宽度因子，用来控制整个网络结构的通道数量，通道数量越多，网络就看上去更胖更宽；
+# max_channels： 最大通道数，为了动态地调整网络的复杂性。在 YOLO 的早期版本中，网络中的每个层都是固定的，这意味着每个层的通道数也是固定的。但在 YOLOv8 中，为了增加网络的灵活性并使其能够更好地适应不同的任务和数据集，引入了 max_channels 参数。
+
+# 3. backbone
+# 主干网络是模型的基础，负责从输入图像中提取特征。这些特征是后续网络层进行目标检测的基础。在YOLOv8中，主干网络采用了类似于CSPDarknet的结构。
+# 含义： backbone部分定义了模型的基础架构，即用于特征提取的网络结构。
+# 关键组成：
+# [from, repeats, module, args]表示层的来源、重复次数、模块类型和参数。
+# from：表示该模块的输入来源，如果为-1则表示来自于上一个模块的输出，如果为其他具体的值则表示从特定的模块中得到输入信息；
+# repeats: 这个参数用于指定一个模块或层应该重复的次数。例如，如果想让某个卷积层重复三次，你可以使用 repeats=3。
+# module: 这个参数用于指定要添加的模块或层的类型。例如，如果想添加一个卷积层，可以使用 conv 作为模块类型。
+# args: 这个参数用于传递给模块或层的特定参数。例如，如果想指定卷积层的滤波器数量，可以使用 args=[filters]。
+# Conv表示卷积层，其参数指定了输出通道数、卷积核大小和步长。
+# C2f可能是一个特定于YOLOv8的自定义模块。
+# SPPF是空间金字塔池化层，用于在多个尺度上聚合特征。
+
+# 4. head
+# 含义： head部分定义了模型的检测头，即用于最终目标检测的网络结构。
+# 关键组成：
+# nn.Upsample表示上采样层，增加特征图的空间分辨率，用于放大特征图。
+# Concat表示连接层，特征图拼接，用于合并来自不同层的特征。
+# C2f层再次出现，可能用于进一步处理合并后的特征。
+# Detect层是最终的检测层，负责输出检测结果。
+
